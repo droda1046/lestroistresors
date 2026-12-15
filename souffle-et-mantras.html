@@ -120,10 +120,10 @@ button:disabled{opacity:.45;cursor:default}
     </div>
     <div class="toggles">
       <label class="check" for="snd"><input id="snd" type="checkbox" checked> Son à chaque phase</label>
-      <label class="check" for="vib"><input id="vib" type="checkbox"> Vibration</label>
+      <label class="check" id="viboption" for="vib" hidden><input id="vib" type="checkbox" disabled> Vibration</label>
       <label class="check pick" for="sound">Choisir un son<select id="sound"><option value="gong">Gong léger</option><option value="koshi">Carillon Koshi</option><option value="handpan">Handpan</option></select></label>
     </div>
-    <p class="note" id="vibnote" hidden>La vibration n'est pas offerte par Safari sur iPhone. Le son doux reste disponible.</p>
+    <p class="note" id="vibnote" role="status" hidden>La vibration n’est pas disponible actuellement sur cet appareil. Le son reste disponible.</p>
   </section>
 
   <section>
@@ -169,13 +169,28 @@ const $=id=>document.getElementById(id);
 ['tin','tout'].forEach(k=>{if(![3,4,5,6].includes(state[k]))state[k]=5;});
 if(![3,5,6,7,8,9,10,15].includes(state.dur))state.dur=5;
 $('tin').value=state.tin;$('tout').value=state.tout;$('dur').value=state.dur;
-$('snd').checked=state.snd;$('vib').checked=state.vib;
+$('snd').checked=state.snd;
 if(!['gong','koshi','handpan'].includes(state.sound))state.sound='gong';
 $('sound').value=state.sound;
-const canVib=typeof navigator.vibrate==='function';
+// Modification 9 : ne pas afficher une option que le navigateur ou un ordinateur
+// classique ne peut pas utiliser. Le matériel haptique lui-même n'est pas détectable.
+const mobileOrTouch=navigator.userAgentData?.mobile===true||
+  /Android|Mobile|Tablet/i.test(navigator.userAgent||'')||
+  (navigator.maxTouchPoints>0&&matchMedia('(any-pointer: coarse)').matches);
+const canVib=typeof navigator.vibrate==='function'&&mobileOrTouch;
+$('viboption').hidden=!canVib;
+$('vib').disabled=!canVib;
+$('vib').checked=canVib&&!!state.vib;
 $('snd').onchange=()=>{state.snd=$('snd').checked;save();};
-$('vib').onchange=()=>{state.vib=$('vib').checked;save();$('vibnote').hidden=!(state.vib&&!canVib);if(state.vib&&canVib)try{navigator.vibrate(60);}catch(e){}};
-$('vibnote').hidden=!(state.vib&&!canVib);
+$('vib').onchange=()=>{
+  if(!canVib)return;
+  state.vib=$('vib').checked;save();$('vibnote').hidden=true;
+  try{
+    if(state.vib&&navigator.vibrate(60)===false)$('vibnote').hidden=false;
+    else if(!state.vib)navigator.vibrate(0);
+  }catch(e){if(state.vib)$('vibnote').hidden=false;}
+};
+$('vibnote').hidden=true;
 
 // Modification 8 — enregistrement vocal, lecture, stockage et sauvegardes portables.
 // Les clés de stockage d'origine restent inchangées.
