@@ -1,4 +1,4 @@
-<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Souffle et mantras"><meta name="apple-mobile-web-app-status-bar-style" content="default"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<!doctype html><html lang="fr"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Souffle et mantras"><meta name="apple-mobile-web-app-status-bar-style" content="default"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Souffle et mantras</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300&family=Figtree:wght@400;500;600&display=swap">
@@ -118,7 +118,7 @@ button:disabled{opacity:.45;cursor:default}
     <div class="toggles">
       <label class="check" for="snd"><input id="snd" type="checkbox" checked> Son à chaque phase</label>
       <label class="check" for="vib"><input id="vib" type="checkbox"> Vibration</label>
-      <label class="check pick" for="sound">Sélectionner le son<select id="sound"><option value="gong">Gong léger</option><option value="koshi">Carillon Koshi</option><option value="handpan">Handpan</option></select></label>
+      <label class="check pick" for="sound">Choisir un son<select id="sound"><option value="gong">Gong léger</option><option value="koshi">Carillon Koshi</option><option value="handpan">Handpan</option></select></label>
     </div>
     <p class="note" id="vibnote" hidden>La vibration n'est pas offerte par Safari sur iPhone. Le son doux reste disponible.</p>
   </section>
@@ -130,7 +130,7 @@ button:disabled{opacity:.45;cursor:default}
         <input id="pin" maxlength="120" placeholder="Ex. : J'accueille le calme"></label>
       <label for="pout"><span><span class="dot" style="background:var(--out)"></span>Phrase pour l'expiration</span>
         <input id="pout" maxlength="120" placeholder="Ex. : Je relâche les tensions"></label>
-      <div class="row"><button id="add" class="primary">Enregistrer la paire</button></div>
+      <div class="row"><button id="add" class="primary">Enregistrer les phrases</button></div>
     </div>
     <ul id="list"></ul>
     <div class="rec" id="recbox">
@@ -207,7 +207,7 @@ async function toggleRec(ph){
     renderRec();
   };
   mr.start();recording=ph;renderRec();
-  recMsg(`Parle maintenant. L'enregistrement s'arrête seul après ${secs} secondes.`);
+  recMsg(`Parlez maintenant. L'enregistrement s'arrête seul après ${secs} secondes.`);
   recTimer=setTimeout(()=>{try{mr.stop();}catch(e){}},secs*1000);
 }
 function canPlay(f){return new Promise(res=>{const u=URL.createObjectURL(f),a=new Audio();let d=false;
@@ -366,9 +366,9 @@ function start(){
 function stop(done){
   running=false;cancelAnimationFrame(raf);try{voices.in.pause();voices.out.pause();}catch(e){}try{wake&&wake.release();}catch(e){}wake=null;
   $('start').hidden=false;$('stop').hidden=true;$('stage').classList.remove('out');
-  $('phase').textContent=done?'Terminé':'Prêt';
+  $('phase').textContent=done?'Séance terminée':'Prêt';
   $('halo').style.transform='scale(.55)';
-  if(done){$('phrase').textContent='Bien joué. Prends un instant avant de reprendre.';}else preview();
+  if(done){$('phrase').textContent='Prenez un instant pour savourer ce moment de calme avant de reprendre.';}else preview();
   $('start').textContent=done?'Recommencer':'Commencer';
 }
 function setPhrase(txt){
@@ -390,7 +390,7 @@ function loop(){
   const ease=.5-Math.cos(Math.PI*k)/2;
   if(!reduce)$('halo').style.transform=`scale(${.55+.6*(isIn?ease:1-ease)})`;
   const left=Math.ceil((total-el)/1000);
-  $('meta').textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} restantes`;
+  $('meta').textContent=`${Math.floor(left/60)}:${String(left%60).padStart(2,'0')} · Temps restant`;
   raf=requestAnimationFrame(loop);
 }
 let pvTimer=0;

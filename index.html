@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Les Trois Trésors</title>
+<!-- Version 2 – six modifications approuvées, décembre 2026 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@500;700&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
@@ -160,6 +161,38 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   .portrait .years { right: -12px; }
   section { padding-block: 56px; }
 }
+
+/* Version 2 : les nouvelles sections reprennent les couleurs et la typographie existantes. */
+.topnav .wrap { width: min(1240px, 100% - 40px); }
+.navlinks { gap: 4px 16px; }
+.brand { flex-shrink: 0; }
+.who { display: flex; flex-direction: column; gap: 12px; }
+.who .btn { margin-top: auto; align-self: flex-start; }
+.who p { margin-bottom: 8px; }
+.book-section { background: var(--paper); }
+.book-grid { display: grid; grid-template-columns: minmax(180px, 260px) minmax(0, 1fr); gap: 44px; align-items: center; margin-top: 30px; max-width: 920px; }
+.book-cover { margin: 0; }
+.book-cover img { width: 100%; height: auto; display: block; border-radius: 2px 7px 7px 2px; box-shadow: 0 8px 24px rgba(29,47,54,.18); }
+.book-copy { display: grid; gap: 16px; }
+.book-copy h3 { font-size: 1.65rem; }
+.book-copy p { color: var(--ink-soft); }
+.book-copy .cta { margin-top: 4px; }
+.book-note { font-size: .95rem; }
+.demo { margin-top: 44px; padding-top: 34px; border-top: 1px solid var(--water); }
+.demo p { color: var(--ink-soft); margin-top: 16px; max-width: 70ch; }
+.demo .mail-btns { margin-top: 24px; }
+@media (max-width: 1180px) {
+  .menu-btn { display: inline-block; }
+  .topnav .wrap { flex-wrap: wrap; }
+  .navlinks { display: none; width: 100%; flex-direction: column; padding-bottom: 12px; }
+  .navlinks.open { display: flex; }
+  .navlinks a { display: block; padding: 10px 0; font-size: 1.1rem; }
+}
+@media (max-width: 760px) {
+  .book-grid { grid-template-columns: 1fr; gap: 26px; }
+  .book-cover { max-width: 220px; width: 100%; margin-inline: auto; }
+  .demo { margin-top: 36px; padding-top: 28px; }
+}
 </style>
 </head>
 <body>
@@ -170,8 +203,9 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <button class="menu-btn" id="menuBtn" type="button" aria-expanded="false" aria-controls="navlinks">☰ Menu</button>
     <ul class="navlinks" id="navlinks">
       <li><a href="#tresors">La pratique</a></li>
-      <li><a href="#pour-qui">La clientèle visée</a></li>
+      <li><a href="#pour-qui">À qui s’adressent les Trois Trésors ?</a></li>
       <li><a href="#instructeur">Votre instructeur</a></li>
+      <li><a href="#manuel">Petit manuel</a></li>
       <li><a href="#respirer">Un outil pour respirer</a></li>
       <li><a href="#contact">Me contacter</a></li>
     </ul>
@@ -183,7 +217,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <div>
       <p class="place">Saint-Jean-Port-Joli · Saint-Aubert · Saint-Roch-des-Aulnaies · L’Islet · Sainte-Louise · La Pocatière</p>
       <h1>Les Trois<span>Trésors</span></h1>
-      <p class="tagline">Les Trois Trésors, une pratique d’exercice douce et vivifiante, adaptée à chaque clientèle et accessible à tous. C’est l’art du souffle et du mouvement, inspiré des grandes traditions du Céleste Empire (Chine) et du pays du soleil levant (Japon).</p>
+      <p class="tagline">Les Trois Trésors proposent une pratique douce et vivifiante, accessible à tous et adaptée aux capacités de chacun.<br><br>C’est l’art du souffle et du mouvement, inspiré des grandes traditions du Céleste Empire (Chine) et du pays du Soleil-Levant (Japon).</p>
     </div>
     <svg class="scene" viewBox="0 0 400 320" role="img" aria-label="Soleil levant sur le fleuve">
       <defs>
@@ -216,25 +250,25 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <div class="wrap">
       <p class="kicker">La pratique</p>
       <h2>Trois trésors, une même séance</h2>
-      <p class="lead narrow">Chaque cours réunit trois pratiques qui se complètent : le Qigong, le Tai Chi et la respiration cohérente, pour mieux bouger et respirer. Les mouvements sont lents et s’adaptent au rythme de chacun.</p>
+      <p class="lead narrow">Chaque cours réunit trois pratiques complémentaires : le Qigong, le Tai Chi et la respiration cohérente. Elles permettent de mieux bouger et de mieux respirer. Les mouvements sont lents et s’adaptent au rythme de chacun.</p>
       <div class="treasures">
         <article class="treasure">
           <span class="num">一</span>
           <span class="han" lang="zh-Hant">太極</span>
           <h3>Tai Chi</h3>
-          <p>Un enchaînement de gestes fluides qui travaillent l’équilibre, la coordination et la concentration. La forme enseignée est celle de Pékin, ou forme simplifiée de 24 mouvements, créée en Chine en 1956 à partir du style Yang traditionnel (108 mouvements).</p>
+          <p>Un enchaînement de mouvements fluides qui favorise l’équilibre, la coordination et la concentration. La forme enseignée est celle de Pékin, aussi appelée forme simplifiée en 24 mouvements, créée en Chine en 1956 à partir du style Yang traditionnel (108 mouvements).</p>
         </article>
         <article class="treasure">
           <span class="num">二</span>
           <span class="han" lang="zh-Hant">氣功</span>
           <h3>Qigong</h3>
-          <p>Des mouvements simples et répétés, accompagnés d’étirements, pour assouplir le corps et faire circuler l’énergie. L’une des meilleures façons de découvrir le Qigong est le Baduanjin, ou les huit pièces de brocart, une pratique millénaire (dynastie Song, 960-1279). Cette méthode procure mobilité, équilibre, coordination et détente.</p>
+          <p>Des mouvements simples et répétés, accompagnés d’étirements, pour assouplir le corps et favoriser la circulation de l’énergie. L’une des meilleures façons de découvrir le Qigong est le Baduanjin, ou les huit pièces de brocart, une pratique millénaire remontant à la dynastie Song (960–1279). Cette méthode favorise la mobilité, l’équilibre, la coordination et la détente.</p>
         </article>
         <article class="treasure">
           <span class="num">三</span>
           <span class="han" lang="zh-Hant">呼吸</span>
           <h3>Respiration cohérente</h3>
-          <p>Apprendre à ralentir son souffle pour calmer l’esprit et retrouver de l’énergie, en cours comme à la maison. La pratique proposée s’appuie sur la méthode de cohérence cardiaque 3-6-5 développée par le Dr David O’Hare, ainsi que sur la réduction du stress basée sur la pleine conscience (MBSR), développée en 1979 par le Dr Jon Kabat-Zinn.</p>
+          <p>Apprendre à ralentir son souffle pour apaiser l’esprit et retrouver son énergie, en cours comme à la maison. La pratique proposée s’appuie sur la méthode de cohérence cardiaque 3-6-5, popularisée par le Dr David O’Hare, ainsi que sur la réduction du stress basée sur la pleine conscience (MBSR), développée en 1979 par le Dr Jon Kabat-Zinn.</p>
         </article>
       </div>
     </div>
@@ -243,23 +277,23 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 
   <section class="band" id="pour-qui">
     <div class="wrap">
-      <p class="kicker">La clientèle visée</p>
+      <p class="kicker">À qui s’adressent les Trois Trésors ?</p>
       <h2>Des cours qui viennent à vous</h2>
       <div class="for-who">
         <article class="who">
+          <h3>Dans votre municipalité</h3>
+          <p>Des séances de groupe accessibles à tous, dans une salle près de chez vous. Découvrez les bienfaits du Qigong, du Tai Chi et de la respiration cohérente, dans une ambiance conviviale et respectueuse du rythme de chacun.</p>
+          <a class="btn" data-mail="municipalite" href="#contact">Manifester mon intérêt</a>
+        </article>
+        <article class="who">
           <h3>Résidences pour aînés</h3>
-          <p>Des séances données sur place, d’une durée de 45 à 60 minutes, pour garder sa mobilité et le plaisir de bouger ensemble.</p>
+          <p>Des séances données sur place, d’une durée de 45 à 60 minutes, pour préserver sa mobilité et partager le plaisir de bouger ensemble.</p>
           <a class="btn" data-mail="aines" href="#contact">Demande d’information</a>
         </article>
         <article class="who">
           <h3>En milieu de travail</h3>
-          <p>Une pause bienfaisante de mouvement et de respiration de 15 à 30 minutes pour vos équipes, afin de relâcher les tensions et de revenir au travail l’esprit clair et le corps relaxé.</p>
+          <p>Une pause bienfaisante de mouvement et de respiration de 15 à 30 minutes pour vos équipes, afin de relâcher les tensions et de revenir au travail l’esprit clair et le corps détendu.</p>
           <a class="btn" data-mail="travail" href="#contact">Demande d’information</a>
-        </article>
-        <article class="who">
-          <h3>Conférence démonstration gratuite</h3>
-          <p>Une conférence démonstration gratuite d’environ 30 minutes est proposée afin de mieux connaître les Trois Trésors.</p>
-          <a class="btn" data-mail="conference" href="#contact">Demande de conférence</a>
         </article>
       </div>
     </div>
@@ -277,13 +311,36 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
         <p class="role">Instructeur de Qigong</p>
         <ul class="facts">
           <li><b>2026</b><span>Instructeur certifié en Qigong (400 heures)</span></li>
-          <li><b>2024</b><span>Formation conseil en cohérence cardiaque (14 heures)</span></li>
+          <li><b>2024</b><span>Formation en cohérence cardiaque (14 heures)</span></li>
           <li><b>2023</b><span>Formation continue en réduction du stress basée sur la pleine conscience (29 heures)</span></li>
           <li><b>2023</b><span>Rédaction du livre <i>Petit manuel pour veiller sur soi (sans oublier les autres)</i></span></li>
-          <li><b>1988–2023</b><span>Pratique de la méditation et du Tai Chi sur une base personnelle</span></li>
-          <li><b>1988</b><span>Pratique intensive de la méditation Vipassana à Shelburne Falls, Massachusetts (10 jours)</span></li>
+          <li><b>1988–2023</b><span>Pratique de la méditation et du Tai Chi à titre personnel</span></li>
+          <li><b>1988</b><span>Pratique intensive de la méditation Vipassana à Shelburne Falls, au Massachusetts (10 jours)</span></li>
           <li><b>1985–1988</b><span>Pratique du Tai Chi taoïste et enseignement</span></li>
         </ul>
+      </div>
+    </div>
+    <div class="wrap top-row"><a class="to-top" href="#" aria-label="Revenir en haut de la page">↑ Haut de page</a></div>
+  </section>
+
+  <section class="book-section" id="manuel">
+    <div class="wrap">
+      <p class="kicker">Pour aller plus loin</p>
+      <h2>Petit manuel</h2>
+      <div class="book-grid">
+        <figure class="book-cover">
+          <img src="couverture-petit-manuel.png" alt="Couverture du Petit manuel pour veiller sur soi (sans oublier les autres), de Daniel Drolet" width="810" height="1170" loading="lazy">
+        </figure>
+        <div class="book-copy">
+          <h3>Petit manuel pour veiller sur soi (sans oublier les autres)</h3>
+          <p>Je vous invite à découvrir mon Petit manuel, que je mets à votre disposition pour vous accompagner dans votre cheminement personnel.</p>
+          <p>Un ouvrage à consulter à votre rythme, au gré de vos envies et de vos réflexions.</p>
+          <div class="cta book-actions">
+            <a class="btn" href="petit-manuel.pdf" target="_blank" rel="noopener">Consulter le livre</a>
+            <a class="btn ghost" href="petit-manuel.pdf" download="petit-manuel.pdf">Télécharger le PDF</a>
+          </div>
+          <p class="book-note">Disponible gratuitement · Format PDF</p>
+        </div>
       </div>
     </div>
     <div class="wrap top-row"><a class="to-top" href="#" aria-label="Revenir en haut de la page">↑ Haut de page</a></div>
@@ -293,7 +350,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <div class="wrap">
       <p class="kicker">Un outil pour respirer</p>
       <h2>Souffle et mantras</h2>
-      <p class="lead narrow">Respirez en cohérence et au rythme de vos propres phrases : une pour l’inspiration, une pour l’expiration. Vos phrases et vos enregistrements restent sur votre appareil.</p>
+      <p class="lead narrow">Respirez en cohérence, au rythme de vos propres phrases : une pour l’inspiration, une pour l’expiration. Vos phrases et vos enregistrements restent sur votre appareil.</p>
       <div class="cta">
         <a class="btn" href="souffle-et-mantras.html">Application Souffle et mantras</a>
       </div>
@@ -306,7 +363,16 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
       <p class="kicker">Me contacter</p>
       <h2>Contact</h2>
       <div class="mail-btns">
-        <a class="btn" data-mail="info" href="#contact">Les Trois Trésors – Information générale</a>
+        <a class="btn" data-mail="info" href="#contact">Les Trois Trésors – Renseignements généraux</a>
+      </div>
+      <div class="demo">
+        <h2>Démonstration gratuite</h2>
+        <p>Vous aimeriez découvrir les Trois Trésors ?</p>
+        <p>Une conférence-démonstration gratuite d’environ 30 minutes vous est proposée afin de découvrir le Qigong, le Tai Chi et la respiration cohérente, et de vous familiariser avec cette pratique douce et vivifiante.</p>
+        <p>Une belle occasion de découvrir l’art du souffle et du mouvement.</p>
+        <div class="mail-btns">
+          <a class="btn" data-mail="conference" href="#contact">Demande de démonstration gratuite</a>
+        </div>
       </div>
       <noscript><p class="lead">Écrivez à : infolestroistresors [arobase] icloud [point] com</p></noscript>
     </div>
@@ -325,8 +391,13 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 (function () {
   var at = String.fromCharCode(64);
   var mails = {
+    municipalite: {
+      to: 'qigongportjoli' + at + 'gmail.com',
+      s: "Intérêt pour les cours des Trois Trésors dans ma municipalité",
+      b: "Bonjour Daniel,\n\nJe souhaite obtenir de l’information concernant la possibilité de suivre des cours des Trois Trésors dans ma municipalité.\n\nVoici mes coordonnées :\n\nNom :\nMunicipalité :\nNuméro de téléphone (facultatif) :\n\nMes disponibilités :\n- Avant-midi :\n- Après-midi :\n- Soirée :\n\nJ’aimerais être informé(e) lorsque des cours seront proposés près de chez moi.\n\nMerci et au plaisir !\n"
+    },
     aines: {
-      to: 'taichiportjoli' + at + 'gmail.com',
+      to: 'qigongportjoli' + at + 'gmail.com',
       s: 'Cours pour aînés – Les Trois Trésors',
       b: 'Bonjour Daniel,\n\nJ’aimerais recevoir de l’information sur vos cours pour aînés.\n\nNom :\nRésidence ou organisme :\nVille :\nTéléphone :\nNombre approximatif de participants :\n\nMerci et au plaisir,\n'
     },
@@ -337,8 +408,8 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     },
     conference: {
       to: 'lestroistresors' + at + 'icloud.com',
-      s: 'Demande de conférence démonstration gratuite – Les Trois Trésors',
-      b: 'Bonjour Daniel,\n\nNous aimerions accueillir votre conférence démonstration gratuite.\n\nNom :\nRésidence ou organisme :\nVille :\nTéléphone :\nDates possibles :\nNombre approximatif de personnes :\n\nMerci et au plaisir,\n'
+      s: "Demande de démonstration gratuite – Les Trois Trésors",
+      b: "Bonjour Daniel,\n\nJ’aimerais organiser une conférence-démonstration gratuite afin de découvrir et de faire connaître les Trois Trésors.\n\nVoici quelques renseignements :\n\nNom :\nEntreprise ou organisme (s’il y a lieu) :\nMunicipalité :\nTéléphone :\nDates possibles :\nNombre approximatif de participants :\n\nMerci et au plaisir !\n"
     },
     info: { to: 'infolestroistresors' + at + 'icloud.com' }
   };
