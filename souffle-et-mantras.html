@@ -84,6 +84,9 @@ li .del{border:none;background:none;color:var(--muted);padding:6px 8px;font-size
 .recbtns{display:flex;flex-wrap:wrap;gap:8px}
 .recbtns button{padding:7px 12px;font-size:.85rem;background:var(--bg)}
 .recbtns button.del{background:none}
+.recbtns button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.recbtns button[hidden]{display:none}
+li .txt[aria-disabled="true"]{cursor:default;opacity:.65}
 .recbtns button.live{background:var(--out);border-color:var(--out);color:var(--bg);font-weight:600}
 button:disabled{opacity:.45;cursor:default}
 @media (prefers-reduced-motion: reduce){.phrase{transition:none}}
@@ -136,9 +139,19 @@ button:disabled{opacity:.45;cursor:default}
     <div class="rec" id="recbox">
       <h3>Ma voix pour la paire choisie</h3>
       <div id="recrows" class="recrows"></div>
-      <p class="note" id="recnote">Enregistrez-vous en train de dire chaque phrase. Pendant la séance, votre voix accompagne la première respiration, puis une respiration complète à chaque minute.</p>
+      <p class="note" id="recnote" role="status" aria-live="polite">Enregistrez-vous en train de dire chaque phrase. Pendant la séance, votre voix accompagne la première respiration, puis une respiration complète à chaque minute.</p>
     </div>
-    <p class="note">Touchez une paire pour l'utiliser pendant la séance. Vos phrases restent enregistrées dans ce navigateur, sur cet appareil.</p>
+    <p class="note">Touchez une paire pour l’utiliser pendant la séance. Vos phrases et vos voix restent sur cet appareil, dans ce navigateur.</p>
+    <div class="rec" id="backupbox">
+      <h3>Sauvegarde</h3>
+      <div class="recbtns">
+        <button type="button" id="backup-export">Sauvegarder mes phrases et mes voix</button>
+        <button type="button" id="backup-import">Restaurer une sauvegarde</button>
+        <button type="button" id="backup-download" hidden>Télécharger la sauvegarde</button>
+        <input id="backup-file" type="file" accept=".json,application/json" hidden>
+      </div>
+      <p class="note" id="backupnote" role="status" aria-live="polite">Transférez vos phrases et vos voix vers un autre navigateur ou appareil. Une restauration ajoute des copies sans remplacer vos phrases existantes. Le fichier contient vos enregistrements personnels : conservez-le en lieu sûr.</p>
+    </div>
   </section>
 </div>
 
@@ -150,7 +163,7 @@ const examples=[
 ];
 let state={pairs:examples,sel:'ex1',tin:5,tout:5,dur:5,snd:true,vib:false,sound:'gong'};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s&&Array.isArray(s.pairs))state=Object.assign(state,s);}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state));return true;}catch(e){return false;}}
 
 const $=id=>document.getElementById(id);
 ['tin','tout'].forEach(k=>{if(![3,4,5,6].includes(state[k]))state[k]=5;});
@@ -164,80 +177,361 @@ $('snd').onchange=()=>{state.snd=$('snd').checked;save();};
 $('vib').onchange=()=>{state.vib=$('vib').checked;save();$('vibnote').hidden=!(state.vib&&!canVib);if(state.vib&&canVib)try{navigator.vibrate(60);}catch(e){}};
 $('vibnote').hidden=!(state.vib&&!canVib);
 
-// Ma voix : enregistrements de l'utilisateur, gardés sur l'appareil (IndexedDB)
+// Modification 8 — enregistrement vocal, lecture, stockage et sauvegardes portables.
+// Les clés de stockage d'origine restent inchangées.
 let db=null;
-const dbReady=new Promise(res=>{try{const r=indexedDB.open('souffle-voix',1);r.onupgradeneeded=()=>r.result.createObjectStore('rec');
-  r.onsuccess=()=>{db=r.result;res();};r.onerror=()=>res();}catch(e){res();}});
-function dbOp(mode,fn){return dbReady.then(()=>new Promise(res=>{if(!db)return res(null);
-  try{const t=db.transaction('rec',mode),q=fn(t.objectStore('rec'));
-    if(mode==='readonly'){q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null);}else{t.oncomplete=()=>res(true);t.onerror=()=>res(false);}}catch(e){res(null);}}));}
-const dbGet=k=>dbOp('readonly',s=>s.get(k)),dbPut=(k,v)=>dbOp('readwrite',s=>s.put(v,k)),dbDel=k=>dbOp('readwrite',s=>s.delete(k));
-
+const dbReady=new Promise(res=>{
+  try{
+    const r=indexedDB.open('souffle-voix',1);
+    r.onupgradeneeded=()=>{if(!r.result.objectStoreNames.contains('rec'))r.result.createObjectStore('rec');};
+    r.onsuccess=()=>{db=r.result;db.onversionchange=()=>{db.close();db=null;};res();};
+    r.onerror=r.onblocked=()=>res();
+  }catch(e){res();}
+});
+async function dbOp(mode,fn){
+  await dbReady;
+  return new Promise((resolve,reject)=>{
+    if(!db)return reject(new Error('Stockage indisponible'));
+    try{
+      const tx=db.transaction('rec',mode);
+      const req=fn(tx.objectStore('rec'));let result;
+      if(req)req.onsuccess=()=>{result=req.result;};
+      tx.oncomplete=()=>resolve(mode==='readonly'?(result===undefined?null:result):true);
+      tx.onerror=tx.onabort=()=>reject(tx.error||new Error('Échec du stockage'));
+    }catch(e){reject(e);}
+  });
+}
+const dbGet=k=>dbOp('readonly',s=>s.get(k));
+const dbPut=(k,v)=>dbOp('readwrite',s=>s.put(v,k));
+const dbDel=k=>dbOp('readwrite',s=>s.delete(k));
 const voices={in:new Audio(),out:new Audio()},blobs={in:null,out:null},urls={in:null,out:null};
+const decoded={in:null,out:null},volatileRecs=new Map();
 Object.values(voices).forEach(a=>{a.preload='auto';a.setAttribute('playsinline','');});
+let voiceCtx=null,voiceSource=null,voiceTimer=0,voiceToken=0,loadedPairId=null,loadSeq=0,loadingRecs=false;
+let busy='',recording=null,activeRec=null;
+const originalRecNote=$('recnote').textContent;
+function recMsg(t){$('recnote').textContent=t;}
+function backupMsg(t){$('backupnote').textContent=t;}
+function getVoiceContext(){
+  if(!voiceCtx){
+    const C=window.AudioContext||window.webkitAudioContext;
+    if(C)try{voiceCtx=new C();}catch(e){}
+  }
+  return voiceCtx;
+}
+function unlockVoice(){
+  // Appelé directement depuis un clic : utile pour la lecture différée sous Safari.
+  try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
+  const ctx=getVoiceContext();
+  if(ctx&&ctx.state!=='running')try{const p=ctx.resume();if(p)p.catch(()=>{});}catch(e){}
+}
+function readBuffer(blob){
+  if(typeof blob.arrayBuffer==='function')return blob.arrayBuffer();
+  return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(r.error);r.readAsArrayBuffer(blob);});
+}
+async function decodeVoice(blob){
+  const ctx=getVoiceContext();
+  if(!ctx)throw new Error('AudioContext indisponible');
+  const bytes=await readBuffer(blob);
+  return new Promise((resolve,reject)=>{
+    try{const p=ctx.decodeAudioData(bytes,resolve,reject);if(p)p.catch(reject);}catch(e){reject(e);}
+  });
+}
+function stopVoice(){
+  ++voiceToken;clearTimeout(voiceTimer);
+  if(voiceSource){try{voiceSource.stop();}catch(e){}voiceSource=null;}
+  Object.values(voices).forEach(a=>{try{a.pause();a.currentTime=0;}catch(e){}});
+}
 function setRec(ph,b){
-  blobs[ph]=b;if(urls[ph])URL.revokeObjectURL(urls[ph]);urls[ph]=b?URL.createObjectURL(b):null;
-  if(urls[ph]){voices[ph].src=urls[ph];voices[ph].load();}else voices[ph].removeAttribute('src');
+  const a=voices[ph];try{a.pause();a.removeAttribute('src');a.load();}catch(e){}
+  if(urls[ph])URL.revokeObjectURL(urls[ph]);
+  blobs[ph]=b;decoded[ph]=null;urls[ph]=b?URL.createObjectURL(b):null;
+  if(b){
+    a.src=urls[ph];a.load();
+    decodeVoice(b).then(buf=>{if(blobs[ph]===b)decoded[ph]=buf;}).catch(()=>{});
+  }
+}
+async function storedRecording(k){
+  if(volatileRecs.has(k))return volatileRecs.get(k);
+  return dbGet(k);
 }
 async function loadRecs(){
-  const p=current();
-  for(const ph of ['in','out'])setRec(ph,p?await dbGet(p.id+'-'+ph):null);
+  const p=current(),id=p?p.id:null,seq=++loadSeq;
+  loadingRecs=true;loadedPairId=null;setRec('in',null);setRec('out',null);renderRec();
+  let vals=[null,null],err=false;
+  if(id)vals=await Promise.all(['in','out'].map(ph=>storedRecording(id+'-'+ph).catch(()=>{err=true;return null;})));
+  if(seq!==loadSeq||(current()?current().id:null)!==id)return;
+  ['in','out'].forEach((ph,i)=>setRec(ph,vals[i]));loadedPairId=id;loadingRecs=false;
+  if(err)recMsg('Les enregistrements conservés ne sont pas accessibles. Vérifiez le stockage et le mode de navigation.');
   renderRec();
 }
-function playVoice(ph){if(!blobs[ph])return;const a=voices[ph];try{a.muted=false;a.currentTime=0;const q=a.play();if(q)q.catch(()=>{});}catch(e){}}
-function recMsg(t){$('recnote').textContent=t;}
-
-let recording=null,mr=null,recTimer=0;
+function primeVoiceElements(except){
+  // Solution de secours pour les formats que Web Audio ne peut pas décoder.
+  Object.entries(voices).filter(([ph,a])=>ph!==except&&a.src).forEach(([ph,a])=>{
+    try{a.muted=true;const p=a.play();
+      if(p)p.then(()=>{if(a.muted){a.pause();a.currentTime=0;a.muted=false;}}).catch(()=>{a.muted=false;});
+    }catch(e){a.muted=false;}
+  });
+}
+function playVoice(ph,limit){
+  if(!blobs[ph])return;
+  // Interrompt toute voix précédente, y compris un fichier importé trop long.
+  stopVoice();const token=voiceToken,ctx=voiceCtx,buf=decoded[ph],a=voices[ph];
+  function failure(e){
+    if(token!==voiceToken)return;
+    recMsg(e&&e.name==='NotAllowedError'
+      ? 'La lecture de la voix est bloquée. Touchez « Écouter », puis relancez la séance.'
+      : 'La voix ne peut pas être lue. Essayez de la réenregistrer ou d’importer un fichier MP3, WAV ou M4A compatible.');
+  }
+  if(ctx&&ctx.state==='running'&&buf){
+    try{
+      const src=ctx.createBufferSource();src.buffer=buf;src.connect(ctx.destination);
+      src.start(0,0,limit?Math.min(limit,buf.duration):buf.duration);voiceSource=src;
+      src.onended=()=>{if(voiceSource===src)voiceSource=null;try{src.disconnect();}catch(e){}};
+      return;
+    }catch(e){voiceSource=null;}
+  }
+  try{
+    a.muted=false;a.currentTime=0;
+    const q=a.play();if(q)q.catch(failure);
+    if(limit)voiceTimer=setTimeout(()=>{if(token===voiceToken)stopVoice();},limit*1000);
+  }catch(e){failure(e);}
+}
+function syncControls(){
+  const blocked=!!busy||loadingRecs||!!running;
+  for(const k of ['pin','pout','add','tin','tout','dur'])$(k).disabled=blocked;
+  $('start').disabled=!!busy||loadingRecs||!current();
+  $('sound').disabled=!!busy;
+  $('backup-export').disabled=blocked||!state.pairs.length;
+  $('backup-import').disabled=blocked;
+  $('list').querySelectorAll('.txt').forEach(t=>{t.setAttribute('aria-disabled',blocked?'true':'false');t.tabIndex=blocked?-1:0;});
+  $('list').querySelectorAll('.del').forEach(b=>b.disabled=blocked);
+}
+function setBusy(next){busy=next;renderRec();}
+function permissionMessage(e){
+  const name=e&&e.name;
+  if(name==='NotAllowedError'||name==='PermissionDeniedError'||name==='SecurityError')
+    return 'Le microphone n’est pas autorisé. Vérifiez les permissions du site dans les réglages de votre navigateur (Safari, Chrome, Firefox ou Edge) et de votre appareil, puis réessayez.';
+  if(name==='NotFoundError'||name==='DevicesNotFoundError')return 'Aucun microphone n’a été détecté. Branchez ou activez un microphone.';
+  if(name==='NotReadableError'||name==='TrackStartError'||name==='AbortError')return 'Le microphone est indisponible ou utilisé par une autre application. Fermez-la, puis réessayez.';
+  return 'Impossible d’accéder au microphone. Vérifiez les autorisations ou utilisez « Importer ».';
+}
+function stopTracks(stream){if(stream)stream.getTracks().forEach(t=>{try{t.stop();}catch(e){}});}
+function selectRecorder(stream){
+  // Safari préfère MP4/AAC, Chromium et Firefox acceptent souvent Opus (WebM/Ogg).
+  const types=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/ogg;codecs=opus','audio/webm','audio/ogg'];
+  for(const type of types){
+    try{
+      if(typeof MediaRecorder.isTypeSupported==='function'&&MediaRecorder.isTypeSupported(type))
+        return new MediaRecorder(stream,{mimeType:type});
+    }catch(e){}
+  }
+  return new MediaRecorder(stream);
+}
+async function keepRecording(id,ph,b){
+  const key=id+'-'+ph;
+  try{
+    await dbPut(key,b);volatileRecs.delete(key);
+    if(current()?.id===id)setRec(ph,b);
+    return true;
+  }catch(e){
+    // Conserve le nouvel audio en mémoire et l'ancien enregistrement dans IndexedDB.
+    volatileRecs.set(key,b);if(current()?.id===id)setRec(ph,b);
+    return false;
+  }
+}
+function finishRec(job,error){
+  if(job.finishing)return;
+  job.finishing=true;clearTimeout(job.timer);stopTracks(job.stream);
+  activeRec=null;recording=null;setBusy('saving');
+  (async()=>{
+    try{
+      if(error){recMsg(error);return;}
+      const type=job.chunks.find(b=>b.type)?.type||job.mr.mimeType||'';
+      const b=new Blob(job.chunks,{type});
+      if(!b.size){recMsg('Aucun son n’a été enregistré. Vérifiez le microphone, puis réessayez.');return;}
+      if(await keepRecording(job.id,job.ph,b))recMsg('Enregistrement sauvegardé. Touchez « Écouter » pour le vérifier.');
+      else recMsg('La sauvegarde a échoué. Votre voix est disponible temporairement : utilisez « Sauvegarder mes phrases et mes voix » avant de fermer cette page.');
+    }catch(e){recMsg('Impossible de récupérer l’enregistrement. Réessayez.');}
+    finally{setBusy('');}
+  })();
+}
+function stopRecording(job){
+  if(!job||job.finishing||job.stopping)return;
+  job.stopping=true;clearTimeout(job.timer);setBusy('saving');
+  try{
+    if(job.mr.state!=='inactive')job.mr.stop();
+    // Ne pas bloquer les commandes si un navigateur n'émet pas l'événement stop.
+    if(!job.finishing)job.timer=setTimeout(()=>finishRec(job,'L’enregistrement ne s’est pas terminé correctement. Réessayez.'),4000);
+  }catch(e){finishRec(job,'Impossible de terminer l’enregistrement. Réessayez.');}
+}
 async function toggleRec(ph){
-  if(recording===ph){try{mr.stop();}catch(e){}return;}
-  const p=current();if(!p||recording)return;
+  if(recording===ph&&busy==='recording'){stopRecording(activeRec);return;}
+  const p=current();
+  if(!p||busy||loadingRecs||running)return;
+  if(window.isSecureContext===false){recMsg('Le microphone nécessite une page sécurisée (HTTPS). Ouvrez l’application sur votre site ou GitHub Pages.');return;}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||typeof MediaRecorder==='undefined'){
-    recMsg("L'enregistrement n'est pas offert ici. Utilisez « Importer », ou la version installée sur votre iPhone.");return;}
+    recMsg('Ce navigateur ne prend pas en charge l’enregistrement direct. Mettez-le à jour ou utilisez « Importer ».');return;}
+  stopVoice();clearTimeout(pvTimer);Object.values(sounds).forEach(a=>{try{a.pause();}catch(e){}});recording=ph;setBusy('permission');
+  recMsg('Autorisez l’accès au microphone dans la fenêtre de votre navigateur.');
   let stream;
   try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
-  catch(e){recMsg("Le micro n'est pas accessible. Autorisez le micro pour Safari dans les Réglages, ou utilisez « Importer ».");return;}
-  const type=['audio/mp4','audio/webm;codecs=opus','audio/webm'].find(t=>MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported(t));
-  const chunks=[],secs=state[ph==='in'?'tin':'tout'];
-  try{mr=new MediaRecorder(stream,type?{mimeType:type}:undefined);}catch(e){mr=new MediaRecorder(stream);}
-  mr.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
-  mr.onstop=async()=>{
-    clearTimeout(recTimer);stream.getTracks().forEach(t=>t.stop());recording=null;
-    const b=new Blob(chunks,{type:mr.mimeType||type||'audio/mp4'});
-    if(b.size){await dbPut(p.id+'-'+ph,b);if(current()&&current().id===p.id)setRec(ph,b);recMsg('Enregistrement gardé. Touchez « Écouter » pour vérifier.');}
-    renderRec();
-  };
-  mr.start();recording=ph;renderRec();
-  recMsg(`Parlez maintenant. L'enregistrement s'arrête seul après ${secs} secondes.`);
-  recTimer=setTimeout(()=>{try{mr.stop();}catch(e){}},secs*1000);
+  catch(e){recording=null;setBusy('');recMsg(permissionMessage(e));return;}
+  let mr;
+  try{
+    mr=selectRecorder(stream);
+    const job={mr,stream,id:p.id,ph,chunks:[],timer:0,finishing:false,stopping:false};
+    activeRec=job;
+    mr.ondataavailable=e=>{if(e.data&&e.data.size)job.chunks.push(e.data);};
+    mr.onstop=()=>finishRec(job);
+    mr.onerror=()=>finishRec(job,'Une erreur est survenue pendant l’enregistrement. Réessayez avec le microphone ou utilisez « Importer ».');
+    mr.start();if(job.finishing)return;
+    setBusy('recording');const secs=state[ph==='in'?'tin':'tout'];
+    recMsg(`Parlez maintenant. L’enregistrement s’arrête seul après ${secs} secondes.`);
+    job.timer=setTimeout(()=>stopRecording(job),secs*1000);
+  }catch(e){
+    if(activeRec){finishRec(activeRec,'Impossible de démarrer l’enregistrement dans ce navigateur. Essayez « Importer ».');}
+    else{stopTracks(stream);recording=null;setBusy('');recMsg('Impossible de démarrer l’enregistrement dans ce navigateur. Essayez « Importer ».');}
+  }
 }
-function canPlay(f){return new Promise(res=>{const u=URL.createObjectURL(f),a=new Audio();let d=false;
-  const done=v=>{if(d)return;d=true;URL.revokeObjectURL(u);res(v);};
-  a.preload='metadata';a.onloadedmetadata=()=>done(true);a.onerror=()=>done(false);setTimeout(()=>done(true),4000);a.src=u;});}
+// Une expiration du délai n'est jamais considérée comme une lecture réussie.
+function probeAudio(f){
+  return new Promise(resolve=>{
+    let u,a,done=false,timer;
+    const end=v=>{if(done)return;done=true;clearTimeout(timer);
+      if(a){a.onloadeddata=a.oncanplay=a.onerror=null;try{a.pause();a.removeAttribute('src');a.load();}catch(e){}}
+      if(u)URL.revokeObjectURL(u);resolve(v);
+    };
+    try{
+      u=URL.createObjectURL(f);a=new Audio();a.preload='auto';
+      a.onloadeddata=a.oncanplay=()=>end(true);a.onerror=()=>end(false);
+      timer=setTimeout(()=>end(false),7000);a.src=u;a.load();
+      if(a.readyState>=2)end(true);
+    }catch(e){end(false);}
+  });
+}
+async function canPlay(f){
+  if(!f.size)return false;
+  // Certains navigateurs n'exposent pas tous les formats à Web Audio, d'où le test natif.
+  const native=probeAudio(f);
+  const decode=Promise.race([decodeVoice(f).then(b=>b.length>0).catch(()=>false),new Promise(r=>setTimeout(()=>r(false),7000))]);
+  return new Promise(resolve=>{let n=0;[native,decode].forEach(p=>p.then(ok=>{if(ok)resolve(true);else if(++n===2)resolve(false);}).catch(()=>{if(++n===2)resolve(false);}));});
+}
 function mkBtn(label,fn,cls){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;if(cls)b.className=cls;return b;}
 function renderRec(){
-  const box=$('recrows'),p=current();box.innerHTML='';$('recbox').hidden=!p;if(!p)return;
+  const box=$('recrows'),p=current();box.innerHTML='';$('recbox').hidden=!p;syncControls();if(!p)return;
+  const blocked=!!busy||loadingRecs||running;
   [['in','Inspiration'],['out','Expiration']].forEach(([ph,lab])=>{
     const row=document.createElement('div');row.className='recrow';
     const head=document.createElement('div');head.className='rechead';
     head.innerHTML=`<span><span class="dot" style="background:var(--${ph})"></span>${lab}</span>`;
-    const st=document.createElement('span');st.className='recstate';st.textContent=recording===ph?'Enregistrement…':(blobs[ph]?'Ma voix enregistrée':'Aucun enregistrement');
+    const st=document.createElement('span');st.className='recstate';
+    st.textContent=recording===ph?(busy==='permission'?'Autorisation du micro…':busy==='saving'?'Sauvegarde…':'Enregistrement…'):
+      loadingRecs?'Chargement…':blobs[ph]?(volatileRecs.has(p.id+'-'+ph)?'Voix temporaire, non sauvegardée':'Ma voix enregistrée'):'Aucun enregistrement';
     head.append(st);
     const btns=document.createElement('div');btns.className='recbtns';
-    const r=mkBtn(recording===ph?'Arrêter':(blobs[ph]?'Réenregistrer':'Enregistrer'),()=>toggleRec(ph),recording===ph?'live':'');
-    if(recording&&recording!==ph)r.disabled=true;btns.append(r);
-    if(blobs[ph]&&recording!==ph){
-      btns.append(mkBtn('Écouter',()=>{audioOn();playVoice(ph);}));
-      btns.append(mkBtn('Effacer',async()=>{await dbDel(p.id+'-'+ph);setRec(ph,null);recMsg('Enregistrement effacé.');renderRec();},'del'));
+    const active=recording===ph&&busy==='recording';
+    const r=mkBtn(active?'Arrêter':blobs[ph]?'Réenregistrer':'Enregistrer',()=>toggleRec(ph),active?'live':'');
+    r.disabled=blocked&&!active;btns.append(r);
+    if(blobs[ph]&&!active){
+      const listen=mkBtn('Écouter',()=>{if(busy||running||loadingRecs)return;unlockVoice();playVoice(ph);});
+      const del=mkBtn('Effacer',async()=>{
+        if(busy||running||loadingRecs)return;
+        setBusy('saving');stopVoice();
+        try{await dbDel(p.id+'-'+ph);volatileRecs.delete(p.id+'-'+ph);setRec(ph,null);recMsg('Enregistrement effacé.');}
+        catch(e){recMsg('Impossible d’effacer l’enregistrement. Il n’a pas été supprimé.');}
+        finally{setBusy('');}
+      },'del');
+      listen.disabled=del.disabled=blocked;btns.append(listen,del);
     }
-    const fi=document.createElement('input');fi.type='file';fi.accept='audio/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.qta';fi.hidden=true;fi.id='file-'+ph;
-    fi.onchange=async()=>{const f=fi.files[0];fi.value='';if(!f)return;
-      recMsg('Vérification du fichier…');
-      if(!(await canPlay(f))){recMsg(`Le fichier « ${f.name} » n'est pas lisible par Safari. Dans Dictaphone, désactivez l'enregistrement sans perte (format compressé), réenregistrez, puis réessayez.`);return;}
-      await dbPut(p.id+'-'+ph,f);setRec(ph,f);recMsg(`« ${f.name} » importé. Touchez « Écouter » pour vérifier.`);renderRec();};
-    if(!recording)btns.append(mkBtn('Importer',()=>fi.click()),fi);
+    const fi=document.createElement('input');fi.type='file';fi.accept='audio/*,.m4a,.mp3,.wav,.aac,.caf,.mp4,.webm,.ogg,.opus,.flac';fi.hidden=true;fi.id='file-'+ph;
+    fi.onchange=async()=>{
+      const f=fi.files[0];fi.value='';if(!f||busy||running||loadingRecs)return;
+      if(f.size>MAX_AUDIO){recMsg('Fichier trop volumineux (maximum 10 Mo par voix). Choisissez un extrait plus court.');return;}
+      stopVoice();setBusy('import');recMsg('Vérification du fichier audio…');
+      try{
+        if(!(await canPlay(f))){recMsg('Ce fichier ne peut pas être lu dans ce navigateur. Essayez un fichier MP3, WAV ou M4A/AAC.');return;}
+        if(await keepRecording(p.id,ph,f))recMsg(`« ${f.name} » importé et sauvegardé. Touchez « Écouter » pour vérifier.`);
+        else recMsg('Le fichier est lisible, mais la sauvegarde a échoué. Exportez une sauvegarde avant de fermer cette page.');
+      }catch(e){recMsg('Impossible d’importer le fichier. Réessayez avec un autre format.');}
+      finally{setBusy('');}
+    };
+    const imp=mkBtn('Importer',()=>fi.click());imp.disabled=blocked;btns.append(imp,fi);
     row.append(head,btns);box.append(row);
   });
 }
+
+// Sauvegardes locales, portables entre navigateurs et entre GitHub Pages et le site final.
+// Import non destructif : les paires importées reçoivent de nouveaux identifiants.
+const MAX_AUDIO=10*1024*1024,MAX_BACKUP=50*1024*1024,MAX_PAIRS=500;
+function newPairId(){return 'p'+Date.now()+'-'+Math.random().toString(36).slice(2,11);}
+function encodeAudio(b){
+  return new Promise((resolve,reject)=>{
+    const r=new FileReader();r.onload=()=>resolve({type:b.type||'',data:String(r.result).split(',')[1]});r.onerror=()=>reject(r.error);r.readAsDataURL(b);
+  });
+}
+function decodeBackupAudio(a){
+  if(!a||typeof a.data!=='string'||typeof a.type!=='string'||a.type.length>150||!(/^(audio\/|application\/(octet-stream|ogg)$|video\/(mp4|webm)|$)/i.test(a.type)))throw new Error('Format audio invalide');
+  if(a.data.length>Math.ceil(MAX_AUDIO*4/3)+8)throw new Error('Fichier audio trop volumineux');
+  const bin=atob(a.data),bytes=new Uint8Array(bin.length);
+  if(!bytes.length||bytes.length>MAX_AUDIO)throw new Error('Taille audio invalide');
+  for(let i=0;i<bin.length;i++)bytes[i]=bin.charCodeAt(i);
+  return new Blob([bytes],{type:a.type});
+}
+function downloadBackup(blob){
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download='Souffle-et-mantras-sauvegarde-'+new Date().toISOString().slice(0,10)+'.json';
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+let pendingBackup=null;
+$('backup-export').onclick=async()=>{
+  if(busy||loadingRecs||running)return;
+  setBusy('backup');backupMsg('Préparation de la sauvegarde…');
+  try{
+    const pairs=[];let total=0,inaccessible=false;
+    if(state.pairs.length>MAX_PAIRS)throw new Error('Trop de paires dans cette sauvegarde.');
+    for(const p of state.pairs){
+      const item={in:p.in,out:p.out,voices:{}};
+      for(const ph of ['in','out']){
+        const b=await storedRecording(p.id+'-'+ph).catch(()=>{inaccessible=true;return null;});
+        if(b){total+=b.size;if(b.size>MAX_AUDIO||total>MAX_BACKUP*.70)throw new Error('Sauvegarde trop volumineuse. Réduisez la taille des fichiers audio.');item.voices[ph]=await encodeAudio(b);}
+      }
+      pairs.push(item);
+    }
+    pendingBackup=new Blob([JSON.stringify({format:'souffle-et-mantras',version:1,pairs})],{type:'application/json'});
+    if(pendingBackup.size>MAX_BACKUP)throw new Error('Sauvegarde trop volumineuse.');
+    // Deuxième clic explicite pour le téléchargement sur Safari et iOS.
+    $('backup-download').hidden=false;backupMsg(inaccessible?'Sauvegarde partielle prête : certaines voix conservées sont inaccessibles. Les phrases et les voix accessibles ont été incluses. Touchez « Télécharger la sauvegarde ».':'Sauvegarde prête. Touchez « Télécharger la sauvegarde » et conservez le fichier dans un endroit sûr.');
+  }catch(e){pendingBackup=null;$('backup-download').hidden=true;backupMsg('Impossible de préparer la sauvegarde : '+(e.message||'erreur de stockage'));}
+  finally{setBusy('');}
+};
+$('backup-download').onclick=()=>{if(pendingBackup){downloadBackup(pendingBackup);backupMsg('Téléchargement demandé. Vérifiez que le fichier se trouve bien dans vos téléchargements ou dans l’application Fichiers.');}};
+$('backup-import').onclick=()=>{if(!busy&&!loadingRecs&&!running)$('backup-file').click();};
+$('backup-file').onchange=async()=>{
+  const f=$('backup-file').files[0];$('backup-file').value='';if(!f||busy||loadingRecs||running)return;
+  setBusy('backup');backupMsg('Vérification de la sauvegarde…');
+  const inserted=[];
+  try{
+    if(f.size>MAX_BACKUP)throw new Error('Fichier trop volumineux (maximum 50 Mo).');
+    const raw=typeof f.text==='function'?await f.text():await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error);r.readAsText(f);});
+    const data=JSON.parse(raw);
+    if(!data||data.format!=='souffle-et-mantras'||data.version!==1||!Array.isArray(data.pairs)||!data.pairs.length||data.pairs.length>MAX_PAIRS)throw new Error('Ce n’est pas une sauvegarde Souffle et mantras valide.');
+    const pairs=[],audio=[];
+    for(const p of data.pairs){
+      if(!p||typeof p.in!=='string'||typeof p.out!=='string'||!p.in.trim()||!p.out.trim()||p.in.length>120||p.out.length>120||!p.voices||typeof p.voices!=='object')throw new Error('Phrases invalides dans la sauvegarde.');
+      const id=newPairId();pairs.push({id,in:p.in,out:p.out});
+      for(const ph of ['in','out'])if(p.voices[ph])audio.push([id+'-'+ph,decodeBackupAudio(p.voices[ph])]);
+    }
+    // Sauvegarder toutes les voix en une seule transaction avant de modifier les phrases.
+    if(audio.length){await dbOp('readwrite',store=>{for(const [k,b] of audio)store.put(b,k);});inserted.push(...audio.map(x=>x[0]));}
+    const next={...state,pairs:[...pairs,...state.pairs],sel:pairs[0].id};
+    localStorage.setItem(KEY,JSON.stringify(next));state=next;
+    inserted.length=0;render();preview();backupMsg(`${pairs.length} paire(s) ajoutée(s), sans remplacer vos phrases existantes. Les voix sont conservées; écoutez-les pour vérifier la compatibilité de leurs formats.`);
+  }catch(e){
+    if(inserted.length)try{await dbOp('readwrite',store=>{for(const k of inserted)store.delete(k);});}catch(err){}
+    backupMsg('La restauration a échoué. Vos phrases existantes n’ont pas été remplacées. '+(e.message||''));
+  }finally{setBusy('');}
+};
 
 // Sons fabriqués en WAV et joués par des éléments audio, plus fiables sur iPhone
 const SR=22050;
@@ -306,7 +600,7 @@ function buildSounds(){
 function audioOn(){
   try{if(navigator.audioSession)navigator.audioSession.type='playback';}catch(e){}
   buildSounds();
-  [...Object.values(sounds),...Object.values(voices).filter(a=>a.src)].forEach(a=>{try{a.muted=true;const p=a.play();
+  Object.values(sounds).forEach(a=>{try{a.muted=true;const p=a.play();
     if(p)p.then(()=>{if(a.muted){a.pause();a.currentTime=0;a.muted=false;}}).catch(()=>{a.muted=false;});}catch(e){}});
 }
 function playSound(isIn){const a=sounds[isIn?'in':'out'];try{a.muted=false;a.currentTime=0;const p=a.play();if(p)p.catch(()=>{});}catch(e){}}
@@ -324,13 +618,24 @@ function render(){
     t.innerHTML=`<div><span class="dot" style="background:var(--in)"></span></div><div><span class="dot" style="background:var(--out)"></span></div>`;
     t.children[0].append(p.in);t.children[1].append(p.out);
     if(p.ex){const s=document.createElement('span');s.className='ex';s.textContent='exemple';t.children[0].append(s);}
-    const pick=()=>{state.sel=p.id;save();render();if(!running)preview();};
+    const pick=()=>{if(busy||loadingRecs||running||state.sel===p.id)return;stopVoice();state.sel=p.id;save();recMsg(originalRecNote);render();preview();};
     t.onclick=pick;t.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick();}};
     const d=document.createElement('button');d.className='del';d.textContent='Retirer';d.setAttribute('aria-label','Retirer cette paire');
-    d.onclick=()=>{dbDel(p.id+'-in');dbDel(p.id+'-out');state.pairs=state.pairs.filter(x=>x.id!==p.id);if(state.sel===p.id)state.sel=state.pairs[0]?.id||null;save();render();if(!running)preview();};
+    d.onclick=async()=>{
+      if(busy||loadingRecs||running)return;
+      setBusy('saving');stopVoice();
+      const old=state,next={...state,pairs:state.pairs.filter(x=>x.id!==p.id)};
+      if(next.sel===p.id)next.sel=next.pairs[0]?.id||null;
+      try{localStorage.setItem(KEY,JSON.stringify(next));state=next;}
+      catch(e){state=old;recMsg('Impossible de retirer cette paire : le stockage est indisponible.');setBusy('');return;}
+      try{await dbOp('readwrite',store=>{store.delete(p.id+'-in');store.delete(p.id+'-out');});}
+      catch(e){backupMsg('Paire retirée, mais le nettoyage des anciennes voix n’a pas pu être confirmé.');}
+      ['in','out'].forEach(ph=>volatileRecs.delete(p.id+'-'+ph));
+      setBusy('');render();preview();
+    };
     li.append(t,d);ul.append(li);
   });
-  if(!recording)loadRecs();
+  loadRecs();
 }
 function current(){return state.pairs.find(p=>p.id===state.sel)||state.pairs[0];}
 function preview(){
@@ -341,13 +646,17 @@ function preview(){
 }
 
 $('add').onclick=()=>{
+  if(busy||loadingRecs||running)return;stopVoice();
   const a=$('pin').value.trim(),b=$('pout').value.trim();
   if(!a||!b){$('meta').textContent='Écrivez une phrase pour l’inspiration et une pour l’expiration.';return;}
-  const p={id:'p'+Date.now(),in:a,out:b};
-  state.pairs=state.pairs.filter(x=>!x.ex);state.pairs.unshift(p);state.sel=p.id;
-  $('pin').value='';$('pout').value='';save();render();if(!running)preview();
+  const p={id:newPairId(),in:a,out:b};
+  // Conserver les exemples aussi : l'utilisateur peut y avoir enregistré sa voix.
+  const next={...state,pairs:[p,...state.pairs],sel:p.id};
+  try{localStorage.setItem(KEY,JSON.stringify(next));state=next;}catch(e){$('meta').textContent='Impossible de sauvegarder les phrases. Vérifiez le stockage du navigateur.';return;}
+  $('pin').value='';$('pout').value='';recMsg(originalRecNote);render();preview();
 };
 ['tin','tout','dur'].forEach(k=>$(k).onchange=()=>{
+  if(busy||loadingRecs||running){$(k).value=state[k];return;}
   let v=parseFloat($(k).value);if(isNaN(v))v=5;
   if(k!=='dur')v=Math.min(15,Math.max(2,v));
   state[k]=v;$(k).value=v;save();if(!running)preview();buildSounds();
@@ -359,17 +668,18 @@ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 async function lock(){try{wake=await navigator.wakeLock?.request('screen');}catch(e){}}
 function start(){
   const p=current();if(!p){preview();return;}
-  audioOn();
+  if(busy||loadingRecs||loadedPairId!==p.id||running)return;
+  stopVoice();audioOn();unlockVoice();
   running=true;t0=performance.now();lastPhase=null;
-  $('start').hidden=true;$('stop').hidden=false;lock();loop();
+  $('start').hidden=true;$('stop').hidden=false;renderRec();lock();loop();primeVoiceElements('in');
 }
 function stop(done){
-  running=false;cancelAnimationFrame(raf);try{voices.in.pause();voices.out.pause();}catch(e){}try{wake&&wake.release();}catch(e){}wake=null;
+  running=false;cancelAnimationFrame(raf);stopVoice();try{wake&&wake.release();}catch(e){}wake=null;
   $('start').hidden=false;$('stop').hidden=true;$('stage').classList.remove('out');
   $('phase').textContent=done?'Séance terminée':'Prêt';
   $('halo').style.transform='scale(.55)';
   if(done){$('phrase').textContent='Prenez un instant pour savourer ce moment de calme avant de reprendre.';}else preview();
-  $('start').textContent=done?'Recommencer':'Commencer';
+  $('start').textContent=done?'Recommencer':'Commencer';renderRec();
 }
 function setPhrase(txt){
   const el=$('phrase');
@@ -386,7 +696,7 @@ function loop(){
     $('phase').textContent=isIn?'Inspirez':'Expirez';setPhrase(isIn?p.in:p.out);chime(isIn);
     // Ma voix : au premier cycle, puis au premier cycle qui commence après chaque minute
     const ci=Math.floor(el/cyc),cs=ci*cyc;
-    if(ci===0||Math.floor(cs/60000)!==Math.floor((cs-cyc)/60000))playVoice(isIn?'in':'out');}
+    if(ci===0||Math.floor(cs/60000)!==Math.floor((cs-cyc)/60000))playVoice(ph,isIn?state.tin:state.tout);else stopVoice();}
   const ease=.5-Math.cos(Math.PI*k)/2;
   if(!reduce)$('halo').style.transform=`scale(${.55+.6*(isIn?ease:1-ease)})`;
   const left=Math.ceil((total-el)/1000);
@@ -395,6 +705,7 @@ function loop(){
 }
 let pvTimer=0;
 $('sound').onchange=()=>{
+  if(busy){$('sound').value=state.sound;return;}
   state.sound=$('sound').value;save();clearTimeout(pvTimer);
   audioOn();playSound(true);
   if(!running)pvTimer=setTimeout(()=>playSound(false),2000);
